@@ -380,6 +380,8 @@ class _AccessState extends State<Access> with WidgetsBindingObserver {
   final account = TextEditingController(text: 'Cash');
   final amount = TextEditingController();
   Ledger? restored;
+  String? _googleEmail;
+  List<Map<String, dynamic>> _driveBackups = const [];
   bool busy = false;
   bool _triedAutomaticBiometrics = false;
   bool _openingPlaying = false;
@@ -559,6 +561,133 @@ class _AccessState extends State<Access> with WidgetsBindingObserver {
     }, openingBackup: true);
   }
 
+  Future<void> signInWithGoogle() => run(() async {
+    final email = await device.invokeMethod<String>('driveSignIn');
+    if (!mounted || email == null) return;
+    _googleEmail = email;
+    if (name.text.trim().isEmpty) {
+      final local = email.split('@').first.trim();
+      if (local.isNotEmpty) {
+        name.text = local[0].toUpperCase() + local.substring(1);
+      }
+    }
+    try {
+      final files = await device.invokeListMethod<Map<dynamic, dynamic>>(
+        'driveListBackups',
+      );
+      if (mounted && files != null) {
+        _driveBackups = [
+          for (final item in files) Map<String, dynamic>.from(item),
+        ];
+      }
+    } on PlatformException {
+      // Drive listing is optional during initial sign-in.
+    }
+  });
+
+  Future<void> restoreFromDrive() async {
+    if (_driveBackups.isEmpty) return;
+    String? fileId = _driveBackups.first['id'] as String?;
+    if (_driveBackups.length > 1) {
+      fileId = await showDialog<String>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: Text('Choose a Drive backup', style: title(22)),
+          children: [
+            for (final file in _driveBackups)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, file['id'] as String),
+                child: Text(file['name'] as String? ?? 'Backup'),
+              ),
+          ],
+        ),
+      );
+    }
+    if (fileId == null || !mounted) return;
+    final secret = await passwordSheet(context, action: BackupAction.restore);
+    if (secret == null || !mounted) return;
+    await run(() async {
+      final data = await device.invokeMethod<String>('driveRestoreBackup', {
+        'fileId': fileId,
+        'password': secret,
+      });
+      if (data != null && mounted) restored = Ledger.decode(data);
+    }, openingBackup: true);
+  }
+
+  Future<void> continueAsGuest() async {
+    final form = GlobalKey<FormState>();
+    var guestPin = '';
+    var guestConfirm = '';
+    final chosen = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Continue as guest', style: title(22)),
+        content: Form(
+          key: form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 10,
+            children: [
+              const Text(
+                'Guest mode keeps your ledger on this device only. Sign in with Google later in Settings to enable Drive backups.',
+              ),
+              TextFormField(
+                obscureText: true,
+                onChanged: (v) => guestPin = v,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(6),
+                ],
+                decoration: const InputDecoration(labelText: '6-digit PIN'),
+                validator: (v) =>
+                    (v ?? '').length != 6 ? 'Enter a 6-digit PIN' : null,
+              ),
+              TextFormField(
+                obscureText: true,
+                onChanged: (v) => guestConfirm = v,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(6),
+                ],
+                decoration: const InputDecoration(labelText: 'Confirm PIN'),
+                validator: (_) =>
+                    guestConfirm != guestPin ? 'PINs do not match' : null,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (!form.currentState!.validate()) return;
+              Navigator.pop(context, guestPin);
+            },
+            child: const Text('Start as guest'),
+          ),
+        ],
+      ),
+    );
+    if (chosen == null || !mounted) return;
+    await run(() async {
+      final attempt = widget.session;
+      final book = Ledger('Guest', const Account('Cash', 0));
+      await device.invokeMethod('create', {
+        'pin': chosen,
+        'ledger': book.encode(),
+      });
+      if (mounted && attempt == widget.session) {
+        await widget.onOpen(book);
+      }
+    });
+  }
+
   Widget secret(TextEditingController c, String label) => TextField(
     controller: c,
     obscureText: true,
@@ -684,11 +813,42 @@ class _AccessState extends State<Access> with WidgetsBindingObserver {
                       icon: const Icon(Icons.fingerprint),
                       label: const Text('Use biometrics'),
                     ),
-                  if (!exists && restored == null)
+                  if (!exists && restored == null) ...[
+                    if (_googleEmail == null)
+                      OutlinedButton.icon(
+                        onPressed: busy ? null : signInWithGoogle,
+                        icon: const Icon(Icons.login_rounded),
+                        label: const Text('Continue with Google'),
+                      )
+                    else
+                      Panel(
+                        padding: 12,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 8,
+                          children: [
+                            Text(
+                              'Signed in as $_googleEmail',
+                              style: body(14),
+                            ),
+                            if (_driveBackups.isNotEmpty)
+                              FilledButton.tonalIcon(
+                                onPressed: busy ? null : restoreFromDrive,
+                                icon: const Icon(Icons.cloud_download_outlined),
+                                label: const Text('Restore from Google Drive'),
+                              ),
+                          ],
+                        ),
+                      ),
                     TextButton(
                       onPressed: busy ? null : restore,
                       child: const Text('Restore an encrypted backup'),
                     ),
+                    TextButton(
+                      onPressed: busy ? null : continueAsGuest,
+                      child: const Text('Skip & continue as guest'),
+                    ),
+                  ],
                   if (restored != null)
                     TextButton(
                       onPressed: busy

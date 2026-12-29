@@ -571,10 +571,10 @@ class DashboardState extends State<Dashboard> {
                 ],
                 Expanded(
                   child: Text(
-                    tab == 0
-                        ? 'Calico'
-                        : _settingsOpen
+                    _settingsOpen
                         ? 'Settings'
+                        : tab == 0
+                        ? 'Calico'
                         : tabs[tab],
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -583,7 +583,7 @@ class DashboardState extends State<Dashboard> {
               ],
             ),
             actions: [
-              if (tab == 3 && !_settingsOpen)
+              if (!_settingsOpen)
                 IconButton(
                   tooltip: 'Settings',
                   icon: const Icon(Icons.settings_outlined),
@@ -659,18 +659,20 @@ class DashboardState extends State<Dashboard> {
                 child: ListView(
                   key: ValueKey((tab, _settingsOpen)),
                   padding: const EdgeInsets.fromLTRB(18, 8, 18, 32),
-                  children: switch (tab) {
-                    0 => home(now, summary),
-                    1 => activity(),
-                    2 => reports(rows, summary),
-                    3 => _settingsOpen ? settings() : accounts(),
-                    _ => [
-                      SavedCollection(
-                        items: book.collection,
-                        commit: widget.change,
-                      ),
-                    ],
-                  },
+                  children: _settingsOpen
+                      ? settings()
+                      : switch (tab) {
+                          0 => home(now, summary),
+                          1 => activity(),
+                          2 => reports(rows, summary),
+                          3 => accounts(),
+                          _ => [
+                            SavedCollection(
+                              items: book.collection,
+                              commit: widget.change,
+                            ),
+                          ],
+                        },
                 ),
               ),
             ),

@@ -458,4 +458,58 @@ void main() {
     expect(Ledger.decode(saved!).entries.single.outstandingAmount, 0);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('guest setup skips form and Settings opens from Home tab', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    String? saved;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(device, (
+      call,
+    ) async {
+      switch (call.method) {
+        case 'status':
+          return {'exists': saved != null, 'enabled': false, 'supported': false};
+        case 'load':
+          return saved;
+        case 'create':
+          final args = call.arguments as Map;
+          saved = args['ledger'] as String;
+          return true;
+        default:
+          return null;
+      }
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        device,
+        null,
+      ),
+    );
+
+    await tester.pumpWidget(const CalicoApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('Continue with Google'), findsOneWidget);
+    final guestBtn = find.text('Skip & continue as guest');
+    await tester.ensureVisible(guestBtn);
+    await tester.tap(guestBtn);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextFormField).at(0), '123456');
+    await tester.enterText(find.byType(TextFormField).at(1), '123456');
+    await tester.tap(find.text('Start as guest'));
+    await tester.pumpAndSettle();
+
+    expect(Ledger.decode(saved!).owner, 'Guest');
+    expect(find.byTooltip('Settings'), findsOneWidget);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Google Drive backup'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }
