@@ -14,7 +14,7 @@
         android:label="Calico"
         android:allowBackup="false"
         android:name="${applicationName}"
-        android:icon="@drawable/calico">
+        android:icon="@mipmap/ic_launcher">
         <receiver
             android:name=".DraftReminderReceiver"
             android:exported="false">
