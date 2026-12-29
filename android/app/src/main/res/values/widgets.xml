@@ -1,0 +1,22 @@
+<resources>
+    <string name="widget_calico">Calico</string>
+    <string name="widget_expense">Add expense</string>
+    <string name="widget_income">Add income</string>
+    <string name="widget_inbox">Review payments</string>
+    <string name="widget_wave">Wave to Calico</string>
+    <string name="widget_waving">Calico waved</string>
+    <plurals name="widget_inbox_pending">
+        <item quantity="one">Review %d payment</item>
+        <item quantity="other">Review %d payments</item>
+    </plurals>
+    <string name="widget_actions">Calico quick actions</string>
+    <string name="widget_spending">%1$s spending · %2$s</string>
+    <style name="CalicoWidgetAction">
+        <item name="android:background">@drawable/widget_button</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingHorizontal">4dp</item>
+        <item name="android:textColor">#261A38</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+</resources>
