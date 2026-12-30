@@ -190,9 +190,12 @@ class _DriveBackupSheetState extends State<DriveBackupSheet> {
               TextFormField(
                 obscureText: true,
                 onChanged: (v) => first = v,
-                decoration: const InputDecoration(labelText: 'Passphrase'),
-                validator: (v) =>
-                    (v ?? '').length < 6 ? 'Use at least 6 characters' : null,
+                decoration: const InputDecoration(
+                  labelText: 'Passphrase (min 12 characters)',
+                ),
+                validator: (v) => (v ?? '').length < 12
+                    ? 'Use at least 12 characters'
+                    : null,
               ),
               TextFormField(
                 obscureText: true,

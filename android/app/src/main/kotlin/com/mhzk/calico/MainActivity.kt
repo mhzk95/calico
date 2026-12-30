@@ -92,6 +92,8 @@ class MainActivity : FlutterFragmentActivity() {
             } else {
                 reply.error("drive_signin", "Google sign-in failed (${e.statusCode})", null)
             }
+        } catch (e: Exception) {
+            reply.error("drive_signin", e.message ?: "Google sign-in failed", null)
         }
     }
 
@@ -724,6 +726,7 @@ class MainActivity : FlutterFragmentActivity() {
         prompt = null
         smsPermissionReply = null
         alertPermissionReply = null
+        driveSignInReply = null
         document = null
         export?.fill(0)
         export = null
