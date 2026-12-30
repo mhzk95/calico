@@ -510,6 +510,68 @@ void main() {
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
     expect(find.text('Google Drive backup'), findsOneWidget);
+    expect(find.text('Not signed in · Data stays on this device'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Google sign-in on setup offers Drive restore or finishes setup', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    String? saved;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(device, (
+      call,
+    ) async {
+      switch (call.method) {
+        case 'status':
+          return {'exists': saved != null, 'enabled': false, 'supported': false};
+        case 'driveSignIn':
+          return 'alex@example.com';
+        case 'driveListBackups':
+          return [
+            {'id': 'file1', 'name': 'calico-2026-12-30.cal2'},
+          ];
+        case 'create':
+          final args = call.arguments as Map;
+          saved = args['ledger'] as String;
+          return true;
+        default:
+          return null;
+      }
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        device,
+        null,
+      ),
+    );
+
+    await tester.pumpWidget(const CalicoApp());
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('Without Google Sign-In, your data stays on this device'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Continue with Google'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Restore calico-2026-12-30.cal2'), findsOneWidget);
+    await tester.tap(find.text('Start fresh instead'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Finish setup'), findsWidgets);
+    expect(find.text('Alex'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).at(3), '123456');
+    await tester.enterText(find.byType(TextField).at(4), '123456');
+    await tester.tap(find.widgetWithText(FilledButton, 'Finish setup'));
+    await tester.pumpAndSettle();
+
+    expect(Ledger.decode(saved!).owner, 'Alex');
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

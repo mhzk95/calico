@@ -520,7 +520,11 @@ class MainActivity : FlutterFragmentActivity() {
                 deliver(generation) { result.success(response) }
             } catch (e: Exception) {
                 deliver(generation) {
-                    result.error(errorCode(e), null, (e as? Vault.Locked)?.remainingMillis)
+                    result.error(
+                        errorCode(e),
+                        if (e is Vault.Locked) null else e.message,
+                        (e as? Vault.Locked)?.remainingMillis,
+                    )
                 }
             }
         }

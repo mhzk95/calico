@@ -72,6 +72,8 @@ class DashboardState extends State<Dashboard> {
   int _replay = 0;
   int tab = 0;
   bool _settingsOpen = false;
+  DriveBackupStatus? _driveStatus;
+  AppVersion? _appVersion;
   final _activitySearch = TextEditingController();
   bool _searching = false;
   ActivityFilters _activityFilters = const ActivityFilters();
@@ -587,7 +589,10 @@ class DashboardState extends State<Dashboard> {
                 IconButton(
                   tooltip: 'Settings',
                   icon: const Icon(Icons.settings_outlined),
-                  onPressed: () => setState(() => _settingsOpen = true),
+                  onPressed: () {
+                    setState(() => _settingsOpen = true);
+                    _refreshSettingsMeta();
+                  },
                 ),
               if (tab == 0) ...[
                 Semantics(
@@ -1425,6 +1430,41 @@ class DashboardState extends State<Dashboard> {
     ],
   ];
 
+  Future<void> _refreshSettingsMeta() async {
+    final version = await readAppVersion();
+    DriveBackupStatus? drive;
+    try {
+      final raw = await device.invokeMapMethod<String, dynamic>(
+        'driveBackupStatus',
+      );
+      if (raw != null) drive = DriveBackupStatus.fromMap(raw);
+    } on MissingPluginException {
+      drive = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _appVersion = version ?? _appVersion;
+      _driveStatus = drive ?? _driveStatus;
+    });
+  }
+
+  String _driveSubtitle(BuildContext context) {
+    final status = _driveStatus;
+    if (status == null || !status.signedIn) {
+      return 'Not signed in · Data stays on this device';
+    }
+    if (!status.enabled) {
+      return 'Signed in as ${status.email} · Daily backup off';
+    }
+    if (status.lastError case final err?) {
+      return 'Sync error: $err';
+    }
+    if (status.lastBackupAt case final dt?) {
+      return 'Last synced ${dayName(dt)} at ${TimeOfDay.fromDateTime(dt).format(context)}';
+    }
+    return 'Signed in as ${status.email} · Waiting for first sync';
+  }
+
   List<Widget> settings() => [
     ...settingsGroup('Security and backup', [
       ListTile(
@@ -1462,8 +1502,11 @@ class DashboardState extends State<Dashboard> {
         contentPadding: EdgeInsets.zero,
         leading: const Icon(Icons.cloud_sync_outlined),
         title: const Text('Google Drive backup'),
-        subtitle: const Text('Automatic daily encrypted backups to your Drive'),
-        onTap: () => sheet<void>(context, const DriveBackupSheet()),
+        subtitle: Text(_driveSubtitle(context)),
+        onTap: () async {
+          await sheet<void>(context, const DriveBackupSheet());
+          if (mounted) await _refreshSettingsMeta();
+        },
       ),
       ListTile(
         contentPadding: EdgeInsets.zero,
@@ -1476,7 +1519,11 @@ class DashboardState extends State<Dashboard> {
         contentPadding: EdgeInsets.zero,
         leading: const Icon(Icons.system_update_outlined),
         title: const Text('App updates'),
-        subtitle: const Text('Check GitHub Releases for a newer version'),
+        subtitle: Text(
+          _appVersion != null
+              ? 'Installed ${_appVersion!.label} · Check GitHub Releases'
+              : 'Check GitHub Releases for a newer version',
+        ),
         onTap: () => sheet<void>(context, const AppUpdateSheet()),
       ),
     ]),

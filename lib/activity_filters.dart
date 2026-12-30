@@ -103,27 +103,29 @@ class _ActivityFilterSheetState extends State<ActivityFilterSheet> {
       child: Sheet([
         Text('Activity filters', style: title(25)),
         DropdownButtonFormField<String>(
-          initialValue: account,
+          initialValue: account ?? '',
           isExpanded: true,
           decoration: const InputDecoration(labelText: 'Account'),
-          hint: const Text('All accounts'),
           items: [
-            const DropdownMenuItem(child: Text('All accounts')),
+            const DropdownMenuItem(value: '', child: Text('All accounts')),
             for (final account in widget.book.accounts)
               DropdownMenuItem(
                 value: account.name,
                 child: Text(account.name, overflow: TextOverflow.ellipsis),
               ),
           ],
-          onChanged: (value) => setState(() => account = value),
+          onChanged: (value) =>
+              setState(() => account = value == '' ? null : value),
         ),
         DropdownButtonFormField<String>(
-          initialValue: category,
+          initialValue: category ?? '__all__',
           isExpanded: true,
           decoration: const InputDecoration(labelText: 'Category'),
-          hint: const Text('All categories'),
           items: [
-            const DropdownMenuItem(child: Text('All categories')),
+            const DropdownMenuItem(
+              value: '__all__',
+              child: Text('All categories'),
+            ),
             for (final name in widget.book.categories)
               DropdownMenuItem(
                 value: name,
@@ -131,7 +133,8 @@ class _ActivityFilterSheetState extends State<ActivityFilterSheet> {
               ),
             const DropdownMenuItem(value: '', child: Text('Transfers')),
           ],
-          onChanged: (value) => setState(() => category = value),
+          onChanged: (value) =>
+              setState(() => category = value == '__all__' ? null : value),
         ),
         OutlinedButton.icon(
           onPressed: chooseDates,

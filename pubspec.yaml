@@ -1,7 +1,7 @@
 name: calico
 description: "Calico • Personal finance for India"
 publish_to: 'none'
-version: 0.2.4+15
+version: 0.2.5+16
 
 environment:
   sdk: ^3.11.4

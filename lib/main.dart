@@ -382,6 +382,7 @@ class _AccessState extends State<Access> with WidgetsBindingObserver {
   Ledger? restored;
   String? _googleEmail;
   List<Map<String, dynamic>> _driveBackups = const [];
+  bool _skipDriveRestore = false;
   bool busy = false;
   bool _triedAutomaticBiometrics = false;
   bool _openingPlaying = false;
@@ -565,6 +566,7 @@ class _AccessState extends State<Access> with WidgetsBindingObserver {
     final email = await device.invokeMethod<String>('driveSignIn');
     if (!mounted || email == null) return;
     _googleEmail = email;
+    _skipDriveRestore = false;
     if (name.text.trim().isEmpty) {
       final local = email.split('@').first.trim();
       if (local.isNotEmpty) {
@@ -581,14 +583,14 @@ class _AccessState extends State<Access> with WidgetsBindingObserver {
         ];
       }
     } on PlatformException {
-      // Drive listing is optional during initial sign-in.
+      _driveBackups = const [];
     }
   });
 
-  Future<void> restoreFromDrive() async {
+  Future<void> restoreFromDrive([String? chosenId]) async {
     if (_driveBackups.isEmpty) return;
-    String? fileId = _driveBackups.first['id'] as String?;
-    if (_driveBackups.length > 1) {
+    String? fileId = chosenId ?? _driveBackups.first['id'] as String?;
+    if (chosenId == null && _driveBackups.length > 1) {
       fileId = await showDialog<String>(
         context: context,
         builder: (context) => SimpleDialog(
@@ -749,113 +751,156 @@ class _AccessState extends State<Access> with WidgetsBindingObserver {
                         ? 'Welcome back'
                         : restored != null
                         ? 'Welcome, ${restored!.owner}'
+                        : _googleEmail != null
+                        ? 'Finish setup'
                         : 'Create your account',
                     style: title(29),
                   ),
-                  if (!exists) ...[
-                    Text(
-                      restored == null
-                          ? 'Your account lives on this device. Set a PIN to protect your ledger.'
-                          : 'Backup loaded. Choose a new PIN for this device.',
-                    ),
-                    if (restored == null) ...[
-                      TextField(
-                        controller: name,
-                        textCapitalization: TextCapitalization.words,
-                        decoration: const InputDecoration(
-                          labelText: 'Your name',
-                        ),
-                        inputFormatters: [LengthLimitingTextInputFormatter(36)],
-                      ),
-                      TextField(
-                        controller: account,
-                        decoration: const InputDecoration(
-                          labelText: 'First account',
-                        ),
-                        inputFormatters: [LengthLimitingTextInputFormatter(32)],
-                      ),
-                      TextField(
-                        controller: amount,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: const InputDecoration(
-                          labelText: 'Opening balance',
-                          prefixText: '₹ ',
-                          hintText: '0',
-                        ),
-                      ),
-                    ],
-                  ],
-                  secret(pin, '6-digit PIN'),
-                  if (!exists) secret(confirm, 'Confirm PIN'),
-                  if (error != null)
-                    Text(
-                      error!,
-                      style: body(
-                        15,
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  FilledButton(
-                    onPressed: busy ? null : () => submit(),
-                    child: Text(
-                      busy
-                          ? 'Please wait…'
-                          : exists
-                          ? 'Unlock'
-                          : 'Create account',
-                    ),
-                  ),
-                  if (biometricsAvailable)
-                    OutlinedButton.icon(
-                      onPressed: busy ? null : () => submit(biometric: true),
-                      icon: const Icon(Icons.fingerprint),
-                      label: const Text('Use biometrics'),
-                    ),
-                  if (!exists && restored == null) ...[
-                    if (_googleEmail == null)
-                      OutlinedButton.icon(
-                        onPressed: busy ? null : signInWithGoogle,
-                        icon: const Icon(Icons.login_rounded),
-                        label: const Text('Continue with Google'),
-                      )
-                    else
-                      Panel(
-                        padding: 12,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: 8,
-                          children: [
-                            Text(
-                              'Signed in as $_googleEmail',
-                              style: body(14),
-                            ),
-                            if (_driveBackups.isNotEmpty)
-                              FilledButton.tonalIcon(
-                                onPressed: busy ? null : restoreFromDrive,
-                                icon: const Icon(Icons.cloud_download_outlined),
-                                label: const Text('Restore from Google Drive'),
+                  if (!exists &&
+                      _googleEmail != null &&
+                      _driveBackups.isNotEmpty &&
+                      restored == null &&
+                      !_skipDriveRestore) ...[
+                    Panel(
+                      padding: 12,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 8,
+                        children: [
+                          Text(
+                            'Signed in as $_googleEmail',
+                            style: body(14),
+                          ),
+                          const Text(
+                            'We found backups in your Google Drive. Restore one or start fresh.',
+                          ),
+                          for (final file in _driveBackups.take(3))
+                            FilledButton.tonalIcon(
+                              onPressed: busy
+                                  ? null
+                                  : () => restoreFromDrive(
+                                        file['id'] as String?,
+                                      ),
+                              icon: const Icon(Icons.cloud_download_outlined),
+                              label: Text(
+                                'Restore ${file['name'] ?? 'backup'}',
                               ),
+                            ),
+                          TextButton(
+                            onPressed: busy
+                                ? null
+                                : () => setState(() => _skipDriveRestore = true),
+                            child: const Text('Start fresh instead'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ] else ...[
+                    if (!exists) ...[
+                      if (_googleEmail == null && restored == null) ...[
+                        OutlinedButton.icon(
+                          onPressed: busy ? null : signInWithGoogle,
+                          icon: const Icon(Icons.login_rounded),
+                          label: const Text('Continue with Google'),
+                        ),
+                        Text(
+                          'Without Google Sign-In, your data stays on this device only and will not sync with Google Drive.',
+                          style: body(
+                            13,
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ] else if (_googleEmail != null)
+                        Panel(
+                          padding: 10,
+                          child: Text(
+                            'Signed in as $_googleEmail · Set your opening budget and 6-digit PIN to continue.',
+                            style: body(13),
+                          ),
+                        )
+                      else
+                        const Text(
+                          'Backup loaded. Choose a new PIN for this device.',
+                        ),
+                      if (restored == null) ...[
+                        TextField(
+                          controller: name,
+                          textCapitalization: TextCapitalization.words,
+                          decoration: const InputDecoration(
+                            labelText: 'Your name',
+                          ),
+                          inputFormatters: [
+                            LengthLimitingTextInputFormatter(36),
                           ],
                         ),
+                        TextField(
+                          controller: account,
+                          decoration: const InputDecoration(
+                            labelText: 'First account',
+                          ),
+                          inputFormatters: [
+                            LengthLimitingTextInputFormatter(32),
+                          ],
+                        ),
+                        TextField(
+                          controller: amount,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: const InputDecoration(
+                            labelText: 'Opening balance',
+                            prefixText: '₹ ',
+                            hintText: '0',
+                          ),
+                        ),
+                      ],
+                    ],
+                    secret(pin, '6-digit PIN'),
+                    if (!exists) secret(confirm, 'Confirm PIN'),
+                    if (error != null)
+                      Text(
+                        error!,
+                        style: body(
+                          15,
+                          color: Theme.of(context).colorScheme.error,
+                        ),
                       ),
-                    TextButton(
-                      onPressed: busy ? null : restore,
-                      child: const Text('Restore an encrypted backup'),
+                    FilledButton(
+                      onPressed: busy ? null : () => submit(),
+                      child: Text(
+                        busy
+                            ? 'Please wait…'
+                            : exists
+                            ? 'Unlock'
+                            : _googleEmail != null
+                            ? 'Finish setup'
+                            : 'Create account',
+                      ),
                     ),
-                    TextButton(
-                      onPressed: busy ? null : continueAsGuest,
-                      child: const Text('Skip & continue as guest'),
-                    ),
+                    if (biometricsAvailable)
+                      OutlinedButton.icon(
+                        onPressed: busy ? null : () => submit(biometric: true),
+                        icon: const Icon(Icons.fingerprint),
+                        label: const Text('Use biometrics'),
+                      ),
+                    if (!exists && restored == null && _googleEmail == null) ...[
+                      TextButton(
+                        onPressed: busy ? null : restore,
+                        child: const Text('Restore an encrypted backup'),
+                      ),
+                      TextButton(
+                        onPressed: busy ? null : continueAsGuest,
+                        child: const Text('Skip & continue as guest'),
+                      ),
+                    ],
+                    if (restored != null)
+                      TextButton(
+                        onPressed: busy
+                            ? null
+                            : () => setState(() => restored = null),
+                        child: const Text('Cancel restore'),
+                      ),
                   ],
-                  if (restored != null)
-                    TextButton(
-                      onPressed: busy
-                          ? null
-                          : () => setState(() => restored = null),
-                      child: const Text('Cancel restore'),
-                    ),
                 ],
               ),
             ),

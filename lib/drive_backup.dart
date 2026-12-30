@@ -135,6 +135,7 @@ class _DriveBackupSheetState extends State<DriveBackupSheet> {
       setState(
         () => _message = 'Daily Drive backup enabled and uploaded.',
       );
+      notice(context, 'Daily Drive backup enabled and synced.');
       await _refresh();
     } on PlatformException catch (e) {
       if (mounted) {
@@ -158,6 +159,7 @@ class _DriveBackupSheetState extends State<DriveBackupSheet> {
       await device.invokeMethod<int>('driveBackupNow');
       if (!mounted) return;
       setState(() => _message = 'Backup uploaded to Google Drive.');
+      notice(context, 'Backup synced to Google Drive.');
       await _refresh();
     } on PlatformException catch (e) {
       if (mounted) {
@@ -225,6 +227,61 @@ class _DriveBackupSheetState extends State<DriveBackupSheet> {
     );
   }
 
+  Future<void> _viewBackups() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final raw = await device.invokeListMethod<Map<dynamic, dynamic>>(
+        'driveListBackups',
+      );
+      if (!mounted) return;
+      final files = [
+        for (final item in raw ?? const []) Map<String, dynamic>.from(item),
+      ];
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('Drive backups', style: title(22)),
+          content: files.isEmpty
+              ? const Text('No backups found in "Calico Backups" yet.')
+              : SizedBox(
+                  width: double.maxFinite,
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: files.length,
+                    itemBuilder: (_, i) {
+                      final f = files[i];
+                      final size = f['size'] as int?;
+                      final kb = size == null ? '' : ' · ${(size / 1024).ceil()} KB';
+                      return ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.lock_outline_rounded),
+                        title: Text(f['name'] as String? ?? 'Backup'),
+                        subtitle: Text('${f['modifiedTime'] ?? ''}$kb'),
+                      );
+                    },
+                  ),
+                ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+    } on PlatformException catch (e) {
+      if (mounted) {
+        setState(() => _error = e.message ?? 'Could not list Drive backups.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final status = _status;
@@ -277,6 +334,11 @@ class _DriveBackupSheetState extends State<DriveBackupSheet> {
             icon: const Icon(Icons.cloud_upload_outlined),
             label: const Text('Back up now'),
           ),
+        OutlinedButton.icon(
+          onPressed: _busy ? null : _viewBackups,
+          icon: const Icon(Icons.folder_outlined),
+          label: const Text('View Drive backups'),
+        ),
         TextButton(
           onPressed: _busy ? null : _signOut,
           child: const Text('Sign out of Google'),
