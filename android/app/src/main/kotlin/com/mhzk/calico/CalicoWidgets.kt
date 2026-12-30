@@ -23,7 +23,7 @@ enum class WidgetAction(val route: String) {
     INCOME("income"),
     INBOX("inbox");
 
-    val intentAction get() = "com.mhzk.calico.widget.$route"
+    val intentAction get() = "${BuildConfig.APPLICATION_ID}.widget.$route"
 
     fun pendingIntent(context: Context): PendingIntent = PendingIntent.getActivity(
         context, 0, Intent(context, MainActivity::class.java).apply {
@@ -95,7 +95,7 @@ class ActionsWidget : AppWidgetProvider() {
     }
 
     internal companion object {
-        private const val WAVE = "com.mhzk.calico.widget.WAVE"
+        private const val WAVE = "${BuildConfig.APPLICATION_ID}.widget.WAVE"
         private const val WAVE_DURATION = 1200L
         private val main by lazy { Handler(Looper.getMainLooper()) }
         // Only accessed on Vault.worker so a draft update cannot race a tap.

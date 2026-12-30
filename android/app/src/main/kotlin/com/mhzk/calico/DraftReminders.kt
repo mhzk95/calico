@@ -21,7 +21,7 @@ internal fun nextDraftReminder(now: ZonedDateTime): ZonedDateTime {
 
 internal class DraftReminders(private val context: Context) {
     companion object {
-        const val REMIND = "com.mhzk.calico.REMIND_PAYMENT_DRAFTS"
+        const val REMIND = "${BuildConfig.APPLICATION_ID}.REMIND_PAYMENT_DRAFTS"
         private const val PREF = "pendingDraftReminder"
     }
 

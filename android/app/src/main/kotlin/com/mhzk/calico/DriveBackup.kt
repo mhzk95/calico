@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit
 
 internal object DriveBackup {
     private const val DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file"
-    private const val FOLDER_NAME = "Calico Backups"
+    private val folderName get() = if (BuildConfig.DEBUG) "Calico Backups (Dev)" else "Calico Backups"
     private const val WORK_NAME = "calico.daily.drive.backup"
     private const val MAX_SNAPSHOTS = 30
 
@@ -146,7 +146,7 @@ internal object DriveBackup {
     }
 
     private fun findFolderId(token: String): String? {
-        val query = "name = '$FOLDER_NAME' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+        val query = "name = '$folderName' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
         val url = "https://www.googleapis.com/drive/v3/files?q=${enc(query)}&fields=files(id)&pageSize=1"
         val files = requestJson("GET", url, token).optJSONArray("files") ?: return null
         return if (files.length() > 0) files.getJSONObject(0).getString("id") else null
@@ -155,7 +155,7 @@ internal object DriveBackup {
     private fun findOrCreateFolder(token: String): String {
         findFolderId(token)?.let { return it }
         val body = JSONObject()
-            .put("name", FOLDER_NAME)
+            .put("name", folderName)
             .put("mimeType", "application/vnd.google-apps.folder")
             .toString()
         val created = requestJson("POST", "https://www.googleapis.com/drive/v3/files?fields=id", token, body)

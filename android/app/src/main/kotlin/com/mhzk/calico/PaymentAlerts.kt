@@ -10,7 +10,7 @@ import androidx.core.app.NotificationCompat
 
 internal class PaymentAlerts(private val context: Context) {
     companion object {
-        const val REVIEW = "com.mhzk.calico.REVIEW_PAYMENT"
+        const val REVIEW = "${BuildConfig.APPLICATION_ID}.REVIEW_PAYMENT"
         const val DRAFT_ID = "draftId"
         private const val CHANNEL = "payment_drafts"
         private const val NOTIFICATION = 1
